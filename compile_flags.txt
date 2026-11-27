@@ -1,0 +1,7 @@
+-xc
+-std=gnu2x
+-Wall
+-Wextra
+-Isrc
+-Iplatform
+-Itest

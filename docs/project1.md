@@ -268,7 +268,15 @@ An engine that allocates memory in each forward pass uses all the memory after s
 
 **Task:** Write `platform/platform.h` and the first part of `src/model.h`. Write only declarations.
 
-`model.h` must have two types in this quest: the configuration and the weights.
+`platform.h` declares what the engine gets from the platform. `model.h` is the opposite side.
+It declares what the engine gives to its caller: the types of the engine and the functions that the caller can call.
+`host/main.c` and each test include `model.h`.
+
+`model.h` must have two types and one function in this quest:
+
+- The configuration type holds the 7 values from the start of the weight file.
+- The weights type tells the engine where each tensor of the weight file is.
+- The loader function gets the bytes of the weight file and fills the two types.
 A suggested `platform.h` is below. You can use it, change it, or design your own.
 
 <details>

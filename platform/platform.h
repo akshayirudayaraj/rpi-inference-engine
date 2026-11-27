@@ -16,7 +16,7 @@ uint64_t plat_locate_tokenizer(const void** tokenizer_start_ptr);
 // alloc n bytes and return pointer to the start, nullptr on failure
 // 
 // memory is zeroed and 4-byte aligned, and there is no way to free memory
-void* plat_alloc_bytes(uint64_t n);
+void* plat_alloc_bytes(uint64_t size);
 
 // returns current time from arbitrary start (used only for differences)
 // 
@@ -24,6 +24,6 @@ void* plat_alloc_bytes(uint64_t n);
 uint64_t plat_get_time_ns();
 
 // print n bytes or return -1 on failure
-int plat_print_text(const char* buf, int n);
+int plat_print_text(const char* buf, int size);
 
 #endif // _PLATFORM_H

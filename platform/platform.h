@@ -1,7 +1,7 @@
 #ifndef _PLATFORM_H
 #define _PLATFORM_H
 
-#include "stdint.h"
+#include <stdint.h>
 
 // returns num bytes there or 0 on failure (weight file of 0 bytes is invalid)
 // 

@@ -1,12 +1,13 @@
 #ifndef _MODEL_H
 #define _MODEL_H
 
-#include "stdint.h"
+#include <stdint.h>
 
 #define MAX_TENSOR_DIMS 3
 
 // TODO: make tensor struct opaque and put rules for keeping things in
 // check in interface functions
+// data always laid out row-major
 typedef struct tensor {
   uint32_t n_dims;
   uint32_t dims[MAX_TENSOR_DIMS];
@@ -18,17 +19,17 @@ enum ModelFamily {
 };
 
 typedef struct model_config {
-  uint64_t dim;
-  uint64_t hidden_dim;
+  uint32_t dim;
+  uint32_t hidden_dim;
   uint32_t num_layers;
   uint32_t num_attn_heads;
-  uint64_t vocab_size;
-  uint64_t seq_len;
+  uint32_t num_kv_heads; // ideally shouldn't be here
+  uint32_t vocab_size;
+  uint32_t seq_len;
 } model_config_t;
 
 typedef struct llama_2_model_config {
-  model_config_t model_config;
-  uint32_t num_kv_heads;
+  model_config_t generic_model_config;
 } llama_2_model_config_t;
 
 typedef struct attn_weights {
@@ -48,13 +49,14 @@ typedef struct mlp_weights {
 typedef struct llama_2_model {
   llama_2_model_config_t model_config;
 
-  attn_weights_t attn_weights;
-  mlp_weights_t mlp_weights;
-
   tensor_t token_embedding_table;
 
   tensor_t attn_rmsnorm_gain;
+  attn_weights_t attn_weights;
+
   tensor_t mlp_rmsnorm_gain;
+  mlp_weights_t mlp_weights;
+  
   const float* last_rmsnorm_gain;
 
   tensor_t rope_cos_table;

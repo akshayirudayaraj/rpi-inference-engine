@@ -182,6 +182,33 @@ def main():
         d.put(name, got[name].numpy())
     d.put("logits", logits.numpy())
 
+    # The first and the last element of each weight tensor, in file order.
+    # A tensor of the file holds all the layers, thus the first element is
+    # from layer 0 and the last element is from the last layer.
+    sd = model.state_dict()
+
+    def per_layer(key):
+        return [sd[f"layers.{i}.{key}.weight"] for i in range(args.n_layers)]
+
+    weights = [
+        ("emb", [sd["tok_embeddings.weight"]]),
+        ("attn_gain", per_layer("attention_norm")),
+        ("wq", per_layer("attention.wq")),
+        ("wk", per_layer("attention.wk")),
+        ("wv", per_layer("attention.wv")),
+        ("wo", per_layer("attention.wo")),
+        ("mlp_gain", per_layer("ffn_norm")),
+        ("w1", per_layer("feed_forward.w1")),
+        ("w2", per_layer("feed_forward.w2")),
+        ("w3", per_layer("feed_forward.w3")),
+        ("final_gain", [sd["norm.weight"]]),
+        ("rope_cos", [model.freqs_cos]),
+        ("rope_sin", [model.freqs_sin]),
+    ]
+    for name, parts in weights:
+        ends = [parts[0].reshape(-1)[0].item(), parts[-1].reshape(-1)[-1].item()]
+        d.put("w." + name, ends)
+
     # Greedy continuation of the prompt.
     seq = list(ids)
     with torch.no_grad():

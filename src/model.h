@@ -57,7 +57,7 @@ typedef struct llama_2_model {
   tensor_t mlp_rmsnorm_gain;
   mlp_weights_t mlp_weights;
   
-  const float* last_rmsnorm_gain;
+  tensor_t last_rmsnorm_gain;
 
   tensor_t rope_cos_table;
   tensor_t rope_sin_table;

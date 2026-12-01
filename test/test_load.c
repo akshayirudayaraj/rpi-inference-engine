@@ -67,6 +67,7 @@ static int test_tensor_ends(const llama_2_model_t* model) {
     {"w.w1", &model->mlp_weights.project_up_matrix},
     {"w.w2", &model->mlp_weights.project_down_matrix},
     {"w.w3", &model->mlp_weights.gate_matrix},
+    {"w.final_gain", &model->last_rmsnorm_gain},
     {"w.rope_cos", &model->rope_cos_table},
     {"w.rope_sin", &model->rope_sin_table},
   };
@@ -76,9 +77,6 @@ static int test_tensor_ends(const llama_2_model_t* model) {
     const tensor_t* tensor = cases[i].tensor;
     if (!check_ends(cases[i].name, tensor->values, num_values(tensor))) passed = 0;
   }
-
-  uint32_t dim = model->model_config.generic_model_config.dim;
-  if (!check_ends("w.final_gain", model->last_rmsnorm_gain, dim)) passed = 0;
 
   return passed;
 }

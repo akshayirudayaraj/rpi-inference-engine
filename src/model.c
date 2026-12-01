@@ -48,8 +48,7 @@ int load_llama_2_model(const void* model_weights_ptr, uint64_t size, llama_2_mod
   fill_tensor(&model->mlp_weights.gate_matrix, &model_weights_ptr,
     gen_config.num_layers, gen_config.hidden_dim, gen_config.dim);
 
-  model->last_rmsnorm_gain = model_weights_ptr;
-  model_weights_ptr += gen_config.dim * sizeof(float);
+  fill_tensor(&model->last_rmsnorm_gain, &model_weights_ptr, gen_config.dim);
 
   uint32_t rope_pairs = gen_config.dim / gen_config.num_attn_heads / 2;
 

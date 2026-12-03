@@ -11,7 +11,7 @@
 typedef struct tensor {
   uint32_t n_dims;
   uint32_t dims[MAX_TENSOR_DIMS];
-  const float* values;
+  float* values;
 } tensor_t;
 
 enum ModelFamily {

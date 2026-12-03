@@ -72,7 +72,7 @@ static int fill_tensor_dims(tensor_t* tensor, const void** data, const uint32_t*
 
   *tensor = (tensor_t) {
     .n_dims = n_dims,
-    .values = *data,
+    .values = (float*) *data,
   };
 
   uint64_t dim_product = 1;

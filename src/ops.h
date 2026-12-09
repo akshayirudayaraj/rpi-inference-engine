@@ -16,4 +16,6 @@ int view_layer(tensor_t input, uint32 layer_index, tensor_t* output);
 int root_mean_square(tensor_t x, float32* output);
 int rms_norm(tensor_t x, tensor_t gains, tensor_t* output, float32* data_buf);
 
+int stable_softmax(tensor_t x, tensor_t* output, float32* data_buf);
+
 #endif // _OPERATIONS_H

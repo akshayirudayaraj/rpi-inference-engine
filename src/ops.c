@@ -101,3 +101,28 @@ int rms_norm(tensor_t x, tensor_t gains, tensor_t* output, float32* data_buf) {
 
   return 0;
 }
+
+int stable_softmax(tensor_t x, tensor_t* output, float32* data_buf) {
+  if (x.n_dims != 1) return -1;
+
+  *output = (tensor_t) {
+    .n_dims = 1,
+    .dims = {x.dims[0]},
+  };
+
+  float32 max_val = max(x.values, x.dims[0]);
+
+  float32 exp_sum = 0;
+  for (uint32 i = 0; i < x.dims[0]; i++) {
+    data_buf[i] = exp(x.values[i] - max_val); // temp storage
+    exp_sum += data_buf[i];
+  }
+
+  for (uint32 i = 0; i < x.dims[0]; i++) {
+    data_buf[i] /= exp_sum;
+  }
+
+  output->values = data_buf;
+
+  return 0;
+}

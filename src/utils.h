@@ -2,6 +2,11 @@
 #define _UTILS_H
 
 #include "types.h"
+#include <float.h>
+
+#define LN_2 0.6931471f
+#define EXP_APPROX_NUM_POWERS 8
+#define MAX_EXP_QUOTIENT 31
 
 static inline bool in_range_inclusive(uint32 x, uint32 min, uint32 max) {
   return x >= min && x <= max && min <= max;
@@ -19,6 +24,63 @@ static inline float32 sqrt(float32 x) {
   float32 result;
   __asm__("fsqrt %s0, %s1" : "=w" (result) : "w" (x));
   return result;
+}
+
+static inline float32 abs(float32 x) {
+  return (x > 0) ? x : -x;
+}
+
+static inline float32 sign(float32 x) {
+  return (x >= 0) ? 1 : -1;
+}
+
+static inline float32 approx_exp_for_small_x(float32 x) {
+  float32 powers[EXP_APPROX_NUM_POWERS];
+  int32 coefficients[EXP_APPROX_NUM_POWERS];
+
+  for (int i = 0; i < EXP_APPROX_NUM_POWERS; i++) {
+    if (i == 0) {
+      powers[i] = 1;
+      coefficients[i] = 1;
+    } else {
+      powers[i] = powers[i-1] * x;
+      coefficients[i] = i * coefficients[i-1]; // factorial
+    }
+  }
+
+  float32 sum = 0;
+  for (int i = 0; i < EXP_APPROX_NUM_POWERS; i++) {
+    sum += powers[i] / coefficients[i];
+  }
+
+  return sum;
+}
+
+// |x| must be smaller than about 1.4e9. accurate to about 5e-6 for |x| < 22.18.
+// 
+// looots of tricks
+static inline float32 exp(float32 x) {
+  // write x as k * ln(2) + r
+  int32 quotient = (int32) (x / LN_2);
+  float32 remainder = x - quotient * LN_2;
+
+  // exp(x) = exp(k * ln(2)) * exp(r)
+  // = exp(ln(2))^k * exp(r) = 2^k * exp(r)
+
+  if (quotient > MAX_EXP_QUOTIENT) {
+    return __builtin_inff();
+  } else if (quotient < -MAX_EXP_QUOTIENT) {
+    return 0;
+  }
+
+  float32 two_to_k;
+  if (quotient > 0) {
+    two_to_k = 1U << quotient;
+  } else {
+    two_to_k = 1.0f / (1U << -quotient);
+  }
+
+  return two_to_k * approx_exp_for_small_x(remainder);
 }
 
 #endif // _UTILS_H

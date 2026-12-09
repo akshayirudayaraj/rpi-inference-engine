@@ -15,4 +15,10 @@ static inline uint64 product(uint32 l[], uint32 len_arr) {
   return prod;
 }
 
+static inline float32 sqrt(float32 x) {
+  float32 result;
+  __asm__("fsqrt %s0, %s1" : "=w" (result) : "w" (x));
+  return result;
+}
+
 #endif // _UTILS_H

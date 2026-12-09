@@ -18,4 +18,6 @@ int rms_norm(tensor_t x, tensor_t gains, tensor_t* output, float32* data_buf);
 
 int stable_softmax(tensor_t x, tensor_t* output, float32* data_buf);
 
+float32 silu(float32 x);
+
 #endif // _OPERATIONS_H

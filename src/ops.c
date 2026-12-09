@@ -126,3 +126,7 @@ int stable_softmax(tensor_t x, tensor_t* output, float32* data_buf) {
 
   return 0;
 }
+
+float32 silu(float32 x) {
+  return x / (1 + exp(-x));
+}

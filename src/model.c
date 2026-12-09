@@ -1,17 +1,17 @@
 #include "model.h"
 
-#include <stdint.h>
+#include "types.h"
 
-static int fill_tensor_dims(tensor_t* tensor, const void** data, const uint32_t* dims, uint32_t n_dims);
+static int fill_tensor_dims(tensor_t* tensor, const void** data, const uint32* dims, uint32 n_dims);
 // TODO: make calls safe with try macro
 
 #define fill_tensor(tensor, data, ...) \
-  fill_tensor_dims((tensor), (data), (uint32_t[]){__VA_ARGS__}, \
-  sizeof((uint32_t[]){__VA_ARGS__}) / sizeof(uint32_t))
+  fill_tensor_dims((tensor), (data), (uint32[]){__VA_ARGS__}, \
+  sizeof((uint32[]){__VA_ARGS__}) / sizeof(uint32))
 
 // order matters!!
-int load_llama_2_model(const void* model_weights_ptr, uint64_t size, llama_2_model_t* model) {
-  uintptr_t init_weights_ptr = (uintptr_t) model_weights_ptr;
+int load_llama_2_model(const void* model_weights_ptr, uint64 size, llama_2_model_t* model) {
+  uintptr init_weights_ptr = (uintptr) model_weights_ptr;
 
   model->model_config = *(llama_2_model_config_t*) model_weights_ptr;
   model_weights_ptr += sizeof(model->model_config);
@@ -50,7 +50,7 @@ int load_llama_2_model(const void* model_weights_ptr, uint64_t size, llama_2_mod
 
   fill_tensor(&model->last_rmsnorm_gain, &model_weights_ptr, gen_config.dim);
 
-  uint32_t rope_pairs = gen_config.dim / gen_config.num_attn_heads / 2;
+  uint32 rope_pairs = gen_config.dim / gen_config.num_attn_heads / 2;
 
   fill_tensor(&model->rope_cos_table, &model_weights_ptr,
     gen_config.seq_len, rope_pairs);
@@ -58,7 +58,7 @@ int load_llama_2_model(const void* model_weights_ptr, uint64_t size, llama_2_mod
   fill_tensor(&model->rope_sin_table, &model_weights_ptr,
     gen_config.seq_len, rope_pairs);
 
-  uintptr_t final_weights_ptr = (uintptr_t) model_weights_ptr;
+  uintptr final_weights_ptr = (uintptr) model_weights_ptr;
 
   if (final_weights_ptr - init_weights_ptr != size) {
     return -1;
@@ -67,21 +67,21 @@ int load_llama_2_model(const void* model_weights_ptr, uint64_t size, llama_2_mod
   return 0;
 }
 
-static int fill_tensor_dims(tensor_t* tensor, const void** data, const uint32_t* dims, uint32_t n_dims) {
+static int fill_tensor_dims(tensor_t* tensor, const void** data, const uint32* dims, uint32 n_dims) {
   if (n_dims > MAX_TENSOR_DIMS) return -1;
 
   *tensor = (tensor_t) {
     .n_dims = n_dims,
-    .values = (float*) *data,
+    .values = (float32*) *data,
   };
 
-  uint64_t dim_product = 1;
-  for (uint32_t i = 0; i < n_dims; i++) {
+  uint64 dim_product = 1;
+  for (uint32 i = 0; i < n_dims; i++) {
     tensor->dims[i] = dims[i];
     dim_product *= tensor->dims[i];
   }
 
-  *data = ((const float*) *data) + dim_product;
+  *data = ((const float32*) *data) + dim_product;
 
   return 0;
 }

@@ -1,7 +1,7 @@
 #ifndef _MODEL_H
 #define _MODEL_H
 
-#include <stdint.h>
+#include "types.h"
 
 #define MAX_TENSOR_DIMS 3
 
@@ -9,9 +9,9 @@
 // check in interface functions
 // data always laid out row-major
 typedef struct tensor {
-  uint32_t n_dims;
-  uint32_t dims[MAX_TENSOR_DIMS];
-  float* values;
+  uint32 n_dims;
+  uint32 dims[MAX_TENSOR_DIMS];
+  float32* values;
 } tensor_t;
 
 enum ModelFamily {
@@ -19,13 +19,13 @@ enum ModelFamily {
 };
 
 typedef struct model_config {
-  uint32_t dim;
-  uint32_t hidden_dim;
-  uint32_t num_layers;
-  uint32_t num_attn_heads;
-  uint32_t num_kv_heads; // ideally shouldn't be here
-  uint32_t vocab_size;
-  uint32_t seq_len;
+  uint32 dim;
+  uint32 hidden_dim;
+  uint32 num_layers;
+  uint32 num_attn_heads;
+  uint32 num_kv_heads; // ideally shouldn't be here
+  uint32 vocab_size;
+  uint32 seq_len;
 } model_config_t;
 
 typedef struct llama_2_model_config {
@@ -64,9 +64,9 @@ typedef struct llama_2_model {
 } llama_2_model_t;
 
 // return -1 on failure
-int load_llama_2_model(const void* model_weights_ptr, uint64_t size, llama_2_model_t* model);
+int load_llama_2_model(const void* model_weights_ptr, uint64 size, llama_2_model_t* model);
 
 // return -1 on failure
-int load_tokenizer(const void* model_tokenizer_ptr, uint64_t size);
+int load_tokenizer(const void* model_tokenizer_ptr, uint64 size);
 
 #endif // _MODEL_H

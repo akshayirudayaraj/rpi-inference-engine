@@ -1,12 +1,29 @@
 #ifndef _UTILS_H
 #define _UTILS_H
 
+#include "platform.h"
 #include "types.h"
 #include <float.h>
 
 #define LN_2 0.6931471f
 #define EXP_APPROX_NUM_POWERS 8
 #define MAX_EXP_QUOTIENT 31
+
+#define STRINGIFY_VALUE(x) #x
+#define STRINGIFY(x) STRINGIFY_VALUE(x)
+#define ASSERT_MESSAGE(cond) __FILE__ ":" STRINGIFY(__LINE__) ": assert failed: " #cond "\n"
+
+#ifdef NDEBUG
+#define ASSERT(cond) ((void) 0)
+#else
+#define ASSERT(cond) \
+  do { \
+    if (!(cond)) { \
+      plat_print_text(ASSERT_MESSAGE(cond), (int) sizeof(ASSERT_MESSAGE(cond)) - 1); \
+      plat_halt(1); \
+    } \
+  } while (0)
+#endif
 
 static inline bool in_range_inclusive(uint32 x, uint32 min, uint32 max) {
   return x >= min && x <= max && min <= max;

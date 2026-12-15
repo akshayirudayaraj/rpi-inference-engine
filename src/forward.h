@@ -10,8 +10,10 @@ typedef struct run_state {
   tensor_t scratch;
 } run_state_t;
 
-char* infer_from_text(char* input);
-char* infer_from_tokens(int32* input, uint64 input_sz, run_state_t* run_state);
-int set_up_run_state(uint64 input_size, run_state_t* run_state);
+char* llama_infer_from_text(char* input, const llama_2_model_t* model_details);
+char* llama_infer_from_tokens(int32* input, uint32 input_sz, 
+  const llama_2_model_t* model_details, run_state_t* run_state);
+
+int set_up_run_state(uint32 input_size, uint32 model_dim, run_state_t* run_state);
 
 #endif // _FORWARD_H

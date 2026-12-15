@@ -15,8 +15,7 @@ char* llama_infer_from_text(char* input, const llama_2_model_t* model_details) {
   }
 
   run_state_t run_state;
-  uint32 model_dim = model_details->model_config.generic_model_config.dim;
-  if (set_up_run_state(input_sz, model_dim, &run_state) < 0) {
+  if (set_up_run_state(input_sz, model_details, &run_state) < 0) {
     return nullptr;
   }
   
@@ -63,25 +62,82 @@ void per_tok_block_forward_pass(uint32 token_idx, uint32 block_idx, const llama_
     view_layer(model_details->attn_rmsnorm_gain, block_idx), 
     run_state->scratch.values);
 
-  tensor_t q_proj = matrix_vector_product(
+  tensor_t tok_q_proj = matrix_vector_product(
     view_layer(model_details->attn_weights.query_weights, block_idx), 
     attn_norm, 
     view_layer(run_state->q_proj, token_idx).values);
 
-  tensor_t k_proj = matrix_vector_product(
+  tensor_t tok_k_proj = matrix_vector_product(
     view_layer(model_details->attn_weights.key_weights, block_idx), 
     attn_norm, 
     view_layer(run_state->k_proj, token_idx).values);
 
-  tensor_t v_proj = matrix_vector_product(
+  tensor_t tok_v_proj = matrix_vector_product(
     view_layer(model_details->attn_weights.value_weights, block_idx), 
     attn_norm, 
     view_layer(run_state->v_proj, token_idx).values);
+  (void) tok_v_proj;
   
-  rope_rotate(q_proj, token_idx, model_details->rope_cos_table, model_details->rope_sin_table);
-  rope_rotate(k_proj, token_idx, model_details->rope_cos_table, model_details->rope_sin_table);
+  rope_rotate(tok_q_proj, token_idx, model_details->rope_cos_table, model_details->rope_sin_table);
+  rope_rotate(tok_k_proj, token_idx, model_details->rope_cos_table, model_details->rope_sin_table);
 
-  (void) v_proj;
+  tensor_t attn = attention(token_idx, model_details, run_state);
+
+  tensor_t attn_out = matrix_vector_product(
+    view_layer(model_details->attn_weights.output_weights, block_idx), 
+    attn, 
+    run_state->scratch.values);
+
+  tensor_t h_attn = vector_add(
+    attn_out, 
+    resid_stream_at_tok, 
+    resid_stream_at_tok.values);
+
+  (void) h_attn;
+}
+
+tensor_t attention(uint32 token_idx, const llama_2_model_t* model_details, run_state_t* run_state) {
+  uint32 num_heads = model_details->model_config.generic_model_config.num_attn_heads;
+
+  for (uint32 i = 0; i < num_heads; i++) {
+    attention_head(i, token_idx, model_details, run_state);
+  }
+
+  return run_state->attn;
+}
+
+void attention_head(uint32 head_idx, uint32 token_idx, const llama_2_model_t* model_details, run_state_t* run_state) {
+  uint32 num_heads = model_details->model_config.generic_model_config.num_attn_heads;
+  uint32 model_dim = model_details->model_config.generic_model_config.dim;
+
+  uint32 head_i_region_len = model_dim / num_heads;
+  float32 sqrt_head_region_len = sqrt(head_i_region_len);
+
+  tensor_t q_tok = view_layer(run_state->q_proj, token_idx);
+  float32* attn_scores_buf = run_state->attn_scores.values;
+
+  tensor_t q_head = view_layer(q_tok, head_idx);
+
+  for (uint32 i = 0; i <= token_idx; i++) {
+    tensor_t k_head = view_layer(view_layer(run_state->k_proj, i), head_idx);
+    attn_scores_buf[i] = dot_product(q_head, k_head) / sqrt_head_region_len;
+  }
+
+  tensor_t shortened_attn_scores = (tensor_t) {
+    .n_dims = 1,
+    .dims = {token_idx + 1},
+    .values = attn_scores_buf,
+  };
+  tensor_t attn_weights = stable_softmax(shortened_attn_scores, attn_scores_buf);
+
+  for (uint32 i = 0; i < head_i_region_len; i++) {
+    float32 sum = 0;
+    for (uint32 j = 0; j <= token_idx; j++) {
+      sum += attn_weights.values[j] * view_layer(view_layer(run_state->v_proj, j), head_idx).values[i];
+    }
+
+    run_state->attn.values[head_idx * head_i_region_len + i] = sum;
+  }
 }
 
 void rope_rotate(tensor_t proj, uint32 token_idx, tensor_t rope_cos_tbl, tensor_t rope_sin_tbl) {
@@ -103,7 +159,10 @@ void rope_rotate(tensor_t proj, uint32 token_idx, tensor_t rope_cos_tbl, tensor_
   }
 }
 
-int set_up_run_state(uint32 input_size, uint32 model_dim, run_state_t* run_state) {
+int set_up_run_state(uint32 input_size, const llama_2_model_t* model_details, run_state_t* run_state) {
+  uint32 model_dim = model_details->model_config.generic_model_config.dim;
+  uint32 num_attn_heads = model_details->model_config.generic_model_config.num_attn_heads;
+
   void* resid_stream_buf = plat_alloc_bytes(input_size * model_dim * sizeof(float32));
   if (resid_stream_buf == nullptr) {
     return -1;
@@ -128,6 +187,16 @@ int set_up_run_state(uint32 input_size, uint32 model_dim, run_state_t* run_state
   if (v_proj_buf == nullptr) {
     return -1;
   }
+
+  void* attn_buf = plat_alloc_bytes(model_dim * sizeof(float32));
+  if (attn_buf == nullptr) {
+    return -1;
+  }
+
+  void* scores_buf = plat_alloc_bytes(input_size * sizeof(float32));
+  if (scores_buf == nullptr) {
+    return -1;
+  }
   
   void* scratch_buf = plat_alloc_bytes(model_dim * sizeof(float32));
   if (scratch_buf == nullptr) {
@@ -147,21 +216,33 @@ int set_up_run_state(uint32 input_size, uint32 model_dim, run_state_t* run_state
   };
 
   tensor_t q_proj = (tensor_t) {
-    .n_dims = 2,
-    .dims = {input_size, model_dim},
+    .n_dims = 3,
+    .dims = {input_size, num_attn_heads, model_dim / num_attn_heads},
     .values = q_proj_buf,
   };
 
   tensor_t k_proj = (tensor_t) {
-    .n_dims = 2,
-    .dims = {input_size, model_dim},
+    .n_dims = 3,
+    .dims = {input_size, num_attn_heads, model_dim / num_attn_heads},
     .values = k_proj_buf,
   };
 
   tensor_t v_proj = (tensor_t) {
-    .n_dims = 2,
-    .dims = {input_size, model_dim},
+    .n_dims = 3,
+    .dims = {input_size, num_attn_heads, model_dim / num_attn_heads},
     .values = v_proj_buf,
+  };
+
+  tensor_t attn = (tensor_t) {
+    .n_dims = 1,
+    .dims = {model_dim},
+    .values = attn_buf,
+  };
+
+  tensor_t scores = (tensor_t) {
+    .n_dims = 1,
+    .dims = {input_size},
+    .values = scores_buf,
   };
 
   tensor_t scratch = (tensor_t) {
@@ -178,5 +259,8 @@ int set_up_run_state(uint32 input_size, uint32 model_dim, run_state_t* run_state
   run_state->k_proj = k_proj;
   run_state->v_proj = v_proj;
 
+  run_state->attn = attn;
+  run_state->attn_scores = scores;
+  
   return 0;
 }

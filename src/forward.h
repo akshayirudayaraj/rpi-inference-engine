@@ -12,6 +12,9 @@ typedef struct run_state {
   tensor_t q_proj;
   tensor_t k_proj;
   tensor_t v_proj;
+
+  tensor_t attn;
+  tensor_t attn_scores;
 } run_state_t;
 
 char* llama_infer_from_text(char* input, const llama_2_model_t* model_details);
@@ -23,6 +26,9 @@ void per_tok_block_forward_pass(uint32 token_idx, uint32 block_idx, const llama_
 
 void rope_rotate(tensor_t proj, uint32 token_idx, tensor_t rope_cos_tbl, tensor_t rope_sin_tbl);
 
-int set_up_run_state(uint32 input_size, uint32 model_dim, run_state_t* run_state);
+tensor_t attention(uint32 token_idx, const llama_2_model_t* model_details, run_state_t* run_state);
+void attention_head(uint32 head_idx, uint32 token_idx, const llama_2_model_t* model_details, run_state_t* run_state);
+
+int set_up_run_state(uint32 input_size, const llama_2_model_t* model_details, run_state_t* run_state);
 
 #endif // _FORWARD_H

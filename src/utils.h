@@ -48,6 +48,14 @@ static inline float32 max(float32 l[], uint32 len_arr) {
   return largest;
 }
 
+static inline uint32 argmax(float32 l[], uint32 len_arr) {
+  uint32 largest_idx = 0;
+  for (uint32 i = 1; i < len_arr; i++) {
+    if (l[i] > l[largest_idx]) largest_idx = i;
+  }
+  return largest_idx;
+}
+
 static inline float32 sqrt(float32 x) {
   float32 result;
   __asm__("fsqrt %s0, %s1" : "=w" (result) : "w" (x));

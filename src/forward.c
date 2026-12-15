@@ -93,7 +93,46 @@ void per_tok_block_forward_pass(uint32 token_idx, uint32 block_idx, const llama_
     resid_stream_at_tok, 
     resid_stream_at_tok.values);
 
-  (void) h_attn;
+  tensor_t ffn_norm = rms_norm(
+    h_attn, 
+    view_layer(model_details->mlp_rmsnorm_gain, block_idx), 
+    run_state->scratch.values);
+
+  tensor_t up_1 = matrix_vector_product(
+    view_layer(model_details->mlp_weights.project_up_matrix, block_idx), 
+    ffn_norm, 
+    run_state->up_proj_1.values);
+
+  tensor_t up_2 = matrix_vector_product(
+    view_layer(model_details->mlp_weights.gate_matrix, block_idx), 
+    ffn_norm, 
+    run_state->up_proj_2.values);
+
+  tensor_t gate_output = gate(up_1, up_2, run_state->up_proj_1.values);
+
+  tensor_t ffn_out = matrix_vector_product(
+    view_layer(model_details->mlp_weights.project_down_matrix, block_idx), 
+    gate_output,
+    run_state->scratch.values);
+
+  tensor_t out = vector_add(
+    ffn_out, 
+    resid_stream_at_tok,
+    resid_stream_at_tok.values);
+
+  (void) out;
+}
+
+tensor_t gate(tensor_t up_1, tensor_t up_2, float32* data_buf) {
+  for (uint32 i = 0; i < up_1.dims[0]; i++) {
+    data_buf[i] = silu(up_1.values[i]) * up_2.values[i]; 
+  }
+
+  return (tensor_t) {
+    .n_dims = 1,
+    .dims = {up_1.dims[0]},
+    .values = data_buf,
+  };
 }
 
 tensor_t attention(uint32 token_idx, const llama_2_model_t* model_details, run_state_t* run_state) {
@@ -161,6 +200,7 @@ void rope_rotate(tensor_t proj, uint32 token_idx, tensor_t rope_cos_tbl, tensor_
 
 int set_up_run_state(uint32 input_size, const llama_2_model_t* model_details, run_state_t* run_state) {
   uint32 model_dim = model_details->model_config.generic_model_config.dim;
+  uint32 hidden_dim = model_details->model_config.generic_model_config.hidden_dim;
   uint32 num_attn_heads = model_details->model_config.generic_model_config.num_attn_heads;
 
   void* resid_stream_buf = plat_alloc_bytes(input_size * model_dim * sizeof(float32));
@@ -200,6 +240,16 @@ int set_up_run_state(uint32 input_size, const llama_2_model_t* model_details, ru
   
   void* scratch_buf = plat_alloc_bytes(model_dim * sizeof(float32));
   if (scratch_buf == nullptr) {
+    return -1;
+  }
+
+  void* up_proj_buf_1 = plat_alloc_bytes(hidden_dim * sizeof(float32));
+  if (up_proj_buf_1 == nullptr) {
+    return -1;
+  }
+
+  void* up_proj_buf_2 = plat_alloc_bytes(hidden_dim * sizeof(float32));
+  if (up_proj_buf_2 == nullptr) {
     return -1;
   }
 
@@ -251,6 +301,18 @@ int set_up_run_state(uint32 input_size, const llama_2_model_t* model_details, ru
     .values = scratch_buf,
   };
 
+  tensor_t up_proj_1 = (tensor_t) {
+    .n_dims = 1,
+    .dims = {hidden_dim},
+    .values = up_proj_buf_1,
+  };
+
+  tensor_t up_proj_2 = (tensor_t) {
+    .n_dims = 1,
+    .dims = {hidden_dim},
+    .values = up_proj_buf_2,
+  };
+
   run_state->residual_stream = resid_stream;
   run_state->cached_residual_stream = cached_resid_stream;
   run_state->scratch = scratch;
@@ -261,6 +323,9 @@ int set_up_run_state(uint32 input_size, const llama_2_model_t* model_details, ru
 
   run_state->attn = attn;
   run_state->attn_scores = scores;
+
+  run_state->up_proj_1 = up_proj_1;
+  run_state->up_proj_2 = up_proj_2;
   
   return 0;
 }

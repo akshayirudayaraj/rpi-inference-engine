@@ -19,12 +19,12 @@ char* llama_infer_from_text(char* input, const llama_2_model_t* model_details) {
     return nullptr;
   }
   
-  // TODO: tokenize and call `infer_from_tokens`
+  // TODO: tokenize and run inference
 
   return nullptr;
 }
 
-char* llama_infer_from_tokens(int32* input, uint32 input_sz, 
+tensor_t llama_infer_from_tokens(int32* input, uint32 input_sz, 
   const llama_2_model_t* model_details, run_state_t* run_state) {
 
   // fill in embeddings
@@ -41,11 +41,17 @@ char* llama_infer_from_tokens(int32* input, uint32 input_sz,
     block_forward_pass(i, model_details, run_state, input_sz);
   }
 
-  // TODO:
-  // rmsnorm, final gain
-  // matvec with embedding matrix (weight tying) to get output logits
+  tensor_t final_norm = rms_norm(
+    view_layer(run_state->residual_stream, input_sz - 1),
+    model_details->last_rmsnorm_gain,
+    view_layer(run_state->residual_stream, input_sz - 1).values);
 
-  return nullptr;
+  tensor_t logits = matrix_vector_product(
+    model_details->token_embedding_table,
+    final_norm,
+    run_state->logits.values);
+
+  return logits;
 }
 
 void block_forward_pass(uint32 block_idx, const llama_2_model_t* model_details, run_state_t* run_state, uint32 input_size) {
@@ -202,6 +208,7 @@ int set_up_run_state(uint32 input_size, const llama_2_model_t* model_details, ru
   uint32 model_dim = model_details->model_config.generic_model_config.dim;
   uint32 hidden_dim = model_details->model_config.generic_model_config.hidden_dim;
   uint32 num_attn_heads = model_details->model_config.generic_model_config.num_attn_heads;
+  uint32 vocab_size = model_details->model_config.generic_model_config.vocab_size;
 
   void* resid_stream_buf = plat_alloc_bytes(input_size * model_dim * sizeof(float32));
   if (resid_stream_buf == nullptr) {
@@ -250,6 +257,11 @@ int set_up_run_state(uint32 input_size, const llama_2_model_t* model_details, ru
 
   void* up_proj_buf_2 = plat_alloc_bytes(hidden_dim * sizeof(float32));
   if (up_proj_buf_2 == nullptr) {
+    return -1;
+  }
+
+  void* logits_buf = plat_alloc_bytes(vocab_size * sizeof(float32));
+  if (logits_buf == nullptr) {
     return -1;
   }
 
@@ -313,6 +325,12 @@ int set_up_run_state(uint32 input_size, const llama_2_model_t* model_details, ru
     .values = up_proj_buf_2,
   };
 
+  tensor_t logits = (tensor_t) {
+    .n_dims = 1,
+    .dims = {vocab_size},
+    .values = logits_buf,
+  };
+
   run_state->residual_stream = resid_stream;
   run_state->cached_residual_stream = cached_resid_stream;
   run_state->scratch = scratch;
@@ -326,6 +344,8 @@ int set_up_run_state(uint32 input_size, const llama_2_model_t* model_details, ru
 
   run_state->up_proj_1 = up_proj_1;
   run_state->up_proj_2 = up_proj_2;
+
+  run_state->logits = logits;
   
   return 0;
 }

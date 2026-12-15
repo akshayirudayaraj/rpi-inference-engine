@@ -18,10 +18,14 @@ typedef struct run_state {
 
   tensor_t up_proj_1;
   tensor_t up_proj_2;
+
+  tensor_t logits;
 } run_state_t;
 
 char* llama_infer_from_text(char* input, const llama_2_model_t* model_details);
-char* llama_infer_from_tokens(int32* input, uint32 input_sz, 
+
+// returns tensor with values pointed to logits
+tensor_t llama_infer_from_tokens(int32* input, uint32 input_sz, 
   const llama_2_model_t* model_details, run_state_t* run_state);
 
 void block_forward_pass(uint32 block_idx, const llama_2_model_t* model_details, run_state_t* run_state, uint32 input_size);

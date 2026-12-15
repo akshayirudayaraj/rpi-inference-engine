@@ -4,6 +4,7 @@
 #include "platform.h"
 #include "types.h"
 #include <float.h>
+#include <stddef.h>
 
 #define LN_2 0.6931471f
 #define EXP_APPROX_NUM_POWERS 8
@@ -24,6 +25,8 @@
     } \
   } while (0)
 #endif
+
+void* memcpy(void* dest, const void* src, size_t n);
 
 static inline bool in_range_inclusive(uint32 x, uint32 min, uint32 max) {
   return x >= min && x <= max && min <= max;

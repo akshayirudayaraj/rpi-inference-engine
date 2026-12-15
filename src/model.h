@@ -6,8 +6,9 @@
 #define MAX_TENSOR_DIMS 3
 
 // TODO: make tensor struct opaque and put rules for keeping things in
-// check in interface functions
-// data always laid out row-major
+// 
+// check in interface functions.
+// data always laid out row-major.
 typedef struct tensor {
   uint32 n_dims;
   uint32 dims[MAX_TENSOR_DIMS];

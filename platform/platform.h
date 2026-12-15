@@ -26,4 +26,7 @@ uint64_t plat_get_time_ns();
 // print n bytes or return -1 on failure
 int plat_print_text(const char* buf, int size);
 
+// platform exit, which is needed when asserts fail
+[[noreturn]] void plat_halt(int status);
+
 #endif // _PLATFORM_H

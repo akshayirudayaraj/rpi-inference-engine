@@ -35,6 +35,21 @@ float32 dot_product(const tensor_t v1, const tensor_t v2) {
   return sum;
 }
 
+tensor_t vector_add(const tensor_t v1, const tensor_t v2, float32* data_buf) {
+  ASSERT(v1.n_dims == 1 && v2.n_dims == 1);
+  ASSERT(v1.dims[0] == v2.dims[0]);
+
+  for (uint32 i = 0; i < v1.dims[0]; i++) {
+    data_buf[i] = v1.values[i] + v2.values[i];
+  }
+
+  return (tensor_t) {
+    .n_dims = 1,
+    .dims = {v1.dims[0]},
+    .values = data_buf,
+  };
+}
+
 tensor_t view_layer(tensor_t input, uint32 layer_index) {
   ASSERT(input.n_dims > 1);
   ASSERT(input.dims[0] > 0);

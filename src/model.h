@@ -64,10 +64,22 @@ typedef struct llama_2_model {
   tensor_t rope_sin_table;
 } llama_2_model_t;
 
+typedef struct tokenizer_entry {
+  uintptr token_ptr;
+  uint32 num_bytes;
+  float32 token_score;
+} tokenizer_entry_t;
+
+typedef struct tokenizer {
+  uint32 max_token_len;
+  uint32 num_entries;
+  tokenizer_entry_t* tokenizer_table;
+} tokenizer_t;
+
 // return -1 on failure
 int load_llama_2_model(const void* model_weights_ptr, uint64 size, llama_2_model_t* model);
 
 // return -1 on failure
-int load_tokenizer(const void* model_tokenizer_ptr, uint64 size);
+int load_tokenizer(const void* model_tokenizer_ptr, uint64 size, uint32 vocab_size, tokenizer_t* tokenizer);
 
 #endif // _MODEL_H

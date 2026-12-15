@@ -54,3 +54,7 @@ int plat_print_text(const char* buf, int size) {
   if (fflush(stdout) != 0) return -1;
   return 0;
 }
+
+[[noreturn]] void plat_halt(int status) {
+  exit(status);
+}

@@ -41,9 +41,7 @@ uint64_t plat_get_time_ns() {
   return ticks() * NS_PER_MS;
 }
 
-int plat_print_text(const char* buf, int size) {
-  if (size < 0) return -1;
-
+static int write_all(const char* buf, int size) {
   int num_written = 0;
   while (num_written < size) {
     int64 n = write(STDOUT, buf + num_written, (uint64) (size - num_written));
@@ -52,6 +50,22 @@ int plat_print_text(const char* buf, int size) {
   }
 
   return 0;
+}
+
+// the serial console needs "\r\n" to start a new line
+int plat_print_text(const char* buf, int size) {
+  if (size < 0) return -1;
+
+  int run_start = 0;
+  for (int i = 0; i < size; i++) {
+    if (buf[i] != '\n') continue;
+
+    if (write_all(buf + run_start, i - run_start) < 0) return -1;
+    if (write_all("\r\n", 2) < 0) return -1;
+    run_start = i + 1;
+  }
+
+  return write_all(buf + run_start, size - run_start);
 }
 
 [[noreturn]] void plat_halt(int status) {

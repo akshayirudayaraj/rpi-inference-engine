@@ -5,6 +5,11 @@
 
 #define NS_PER_MS 1000000ull
 
+typedef struct thread_start_info {
+  void (*fn)(void*);
+  void* arg;
+} thread_start_info_t;
+
 uint64_t plat_locate_weights(const void** weights_start_ptr) {
   struct model_info info;
   if (model_map(&info) < 0) return 0;
@@ -51,4 +56,29 @@ int plat_print_text(const char* buf, int size) {
 
 [[noreturn]] void plat_halt(int status) {
   exit(status);
+}
+
+static void thread_start(void* arg) {
+  thread_start_info_t info = *(thread_start_info_t*) arg;
+  free(arg);
+
+  info.fn(info.arg);
+  thread_exit();
+}
+
+int plat_thread_create(void (*fn)(void*), void* arg) {
+  thread_start_info_t* info = malloc(sizeof(thread_start_info_t));
+  if (info == nullptr) return -1;
+
+  info->fn = fn;
+  info->arg = arg;
+
+  int tid = thread_create(thread_start, info);
+  if (tid < 0) free(info);
+
+  return tid;
+}
+
+int plat_thread_join(int tid) {
+  return thread_join(tid);
 }

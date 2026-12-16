@@ -29,4 +29,10 @@ int plat_print_text(const char* buf, int size);
 // platform exit, which is needed when asserts fail
 [[noreturn]] void plat_halt(int status);
 
+// return thread id or -1 on failure
+int plat_thread_create(void (*fn)(void*), void* arg);
+
+// return 0 or -1 on failure
+int plat_thread_join(int tid);
+
 #endif // _PLATFORM_H

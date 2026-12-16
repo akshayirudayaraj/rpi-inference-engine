@@ -7,7 +7,10 @@
 
 #include <arm_neon.h>
 
+#ifndef MATMUL_MULT_ADD_THRESHOLD
 #define MATMUL_MULT_ADD_THRESHOLD 1000000
+#endif
+
 #define NUM_THREADS 4 // num cores once multicore added
 
 typedef struct matmul_thread_input {

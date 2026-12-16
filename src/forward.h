@@ -2,7 +2,12 @@
 #define _FORWARD_H
 
 #include "model.h"
+#include "tokenizer.h"
 #include "types.h"
+
+#define MAX_TOTAL_TOKENS 256
+#define MAX_OUTPUT_LEN_TOKENS 100
+#define MAX_INPUT_LEN_TOKENS (MAX_TOTAL_TOKENS - MAX_OUTPUT_LEN_TOKENS)
 
 typedef struct run_state {
   tensor_t residual_stream;
@@ -20,12 +25,14 @@ typedef struct run_state {
   tensor_t up_proj_2;
 
   tensor_t logits;
+
+  tensor_t tokens;
 } run_state_t;
 
-char* llama_infer_from_text(char* input, const llama_2_model_t* model_details);
+int llama_infer_from_text(char* input, const llama_2_model_t* model_details, tokenizer_t tokenizer);
 
 // returns tensor with values pointed to logits
-tensor_t llama_infer_from_tokens(int32* input, uint32 input_sz, 
+tensor_t llama_infer_from_tokens(uint32* input, uint32 input_sz, 
   const llama_2_model_t* model_details, run_state_t* run_state);
 
 void block_forward_pass(uint32 block_idx, const llama_2_model_t* model_details, run_state_t* run_state, uint32 input_size);

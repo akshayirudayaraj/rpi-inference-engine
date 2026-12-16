@@ -3,10 +3,11 @@
 #include "model.h"
 #include "ops.h"
 #include "platform.h"
+#include "tokenizer.h"
 #include "types.h"
 #include "utils.h"
 
-char* llama_infer_from_text(char* input, const llama_2_model_t* model_details) {
+int llama_infer_from_text(char* input, const llama_2_model_t* model_details, tokenizer_t tokenizer) {
   uint32 input_sz = 0;
   char* ptr = input;
   while (*ptr != '\0') {
@@ -15,16 +16,38 @@ char* llama_infer_from_text(char* input, const llama_2_model_t* model_details) {
   }
 
   run_state_t run_state;
-  if (set_up_run_state(input_sz, model_details, &run_state) < 0) {
-    return nullptr;
+  if (set_up_run_state(MAX_TOTAL_TOKENS, model_details, &run_state) < 0) {
+    return -1;
   }
   
-  // TODO: tokenize and run inference
+  int32 init_num_tokens = encode(input, input_sz, tokenizer, 
+      (uint32*) run_state.tokens.values, MAX_TOTAL_TOKENS);
 
-  return nullptr;
+  if (init_num_tokens < 0) {
+    return -1;
+  }
+
+  uint32* tok_buffer = (uint32*) run_state.tokens.values;
+
+  uint32 len = init_num_tokens;
+  while (len < (uint32) init_num_tokens + MAX_OUTPUT_LEN_TOKENS) {
+    tensor_t logits = llama_infer_from_tokens(tok_buffer, len, 
+      model_details, &run_state);
+
+    uint32 best_tok_id = argmax(logits.values, tokenizer.num_entries);
+    if (best_tok_id == BOS_TOKEN) break;
+
+    decode(&best_tok_id, 1, tokenizer);
+
+    tok_buffer[len] = best_tok_id;
+
+    len++;
+  }
+
+  return 0;
 }
 
-tensor_t llama_infer_from_tokens(int32* input, uint32 input_sz, 
+tensor_t llama_infer_from_tokens(uint32* input, uint32 input_sz, 
   const llama_2_model_t* model_details, run_state_t* run_state) {
 
   // fill in embeddings
@@ -265,6 +288,11 @@ int set_up_run_state(uint32 input_size, const llama_2_model_t* model_details, ru
     return -1;
   }
 
+  void* tokens_buf = plat_alloc_bytes((MAX_INPUT_LEN_TOKENS + MAX_OUTPUT_LEN_TOKENS) * sizeof(uint32));
+  if (tokens_buf == nullptr) {
+    return -1;
+  }
+
   tensor_t resid_stream = (tensor_t) {
     .n_dims = 2,
     .dims = {input_size, model_dim},
@@ -331,6 +359,12 @@ int set_up_run_state(uint32 input_size, const llama_2_model_t* model_details, ru
     .values = logits_buf,
   };
 
+  tensor_t tokens = (tensor_t) {
+    .n_dims = 1,
+    .dims = {MAX_INPUT_LEN_TOKENS + MAX_OUTPUT_LEN_TOKENS},
+    .values = tokens_buf,
+  };
+
   run_state->residual_stream = resid_stream;
   run_state->cached_residual_stream = cached_resid_stream;
   run_state->scratch = scratch;
@@ -346,6 +380,8 @@ int set_up_run_state(uint32 input_size, const llama_2_model_t* model_details, ru
   run_state->up_proj_2 = up_proj_2;
 
   run_state->logits = logits;
+
+  run_state->tokens = tokens;
   
   return 0;
 }

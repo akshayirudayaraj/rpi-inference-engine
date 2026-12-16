@@ -20,18 +20,21 @@ static int check_close(const char* name, const float32* got, const float32* want
 }
 
 static int test_matvec() {
-  float32 matrix_values[] = {1, 2, 3, 4, 5, 6};
-  float32 vector_values[] = {1, 2, 3};
-  float32 want[] = {14, 32};
+  float32 matrix_values[] = {
+    1, 2, 3, 4, 5, 6, 7, 8,
+    9, 10, 11, 12, 13, 14, 15, 16,
+  };
+  float32 vector_values[] = {1, 2, 3, 4, 5, 6, 7, 8};
+  float32 want[] = {204, 492};
 
-  tensor_t matrix = {.n_dims = 2, .dims = {2, 3}, .values = matrix_values};
-  tensor_t vector = {.n_dims = 1, .dims = {3}, .values = vector_values};
+  tensor_t matrix = {.n_dims = 2, .dims = {2, 8}, .values = matrix_values};
+  tensor_t vector = {.n_dims = 1, .dims = {8}, .values = vector_values};
 
   float32 result_buf[2];
   tensor_t result = matrix_vector_product(matrix, vector, result_buf);
   if (result.n_dims != 1 || result.dims[0] != 2) return 0;
 
-  return check_close("matvec 2x3", result.values, want, 2, 0.0f);
+  return check_close("matvec 2x8", result.values, want, 2, 0.0f);
 }
 
 static int test_softmax(const char* name, float32* scores, const float32* want) {

@@ -4,15 +4,23 @@
 #include "types.h"
 #include "utils.h"
 
+#include <arm_neon.h>
+
 tensor_t matrix_vector_product(const tensor_t matrix, const tensor_t vector, float32* data_buf) {
   ASSERT(matrix.n_dims == 2 && vector.n_dims == 1);
   ASSERT(matrix.dims[1] == vector.dims[0]);
+  ASSERT(matrix.dims[1] % 4 == 0 && vector.dims[0] % 4 == 0);
 
   for (uint32 i = 0; i < matrix.dims[0]; i++) {
-    float32 sum = 0;
-    for (uint32 j = 0; j < matrix.dims[1]; j++) {
-      sum += (matrix.values[i * matrix.dims[1] + j] * vector.values[j]);
+    float32x4_t acc = vdupq_n_f32(0);
+
+    for (uint32 j = 0; j < matrix.dims[1]; j += 4) {
+      float32x4_t p1 = vld1q_f32(&matrix.values[i * matrix.dims[1] + j]);
+      float32x4_t p2 = vld1q_f32(&vector.values[j]);
+      acc = vfmaq_f32(acc, p1, p2);
     }
+
+    float32 sum = vaddvq_f32(acc);
     data_buf[i] = sum;
   }
 

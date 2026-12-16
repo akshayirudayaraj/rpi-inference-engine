@@ -56,7 +56,7 @@ ref:
 
 # 1. The engine can include only the freestanding headers and its own headers.
 # 2. After a partial link, the engine can need only plat_* and mem* symbols.
-FREESTANDING_HDRS := stdint|stddef|stdbool|stdarg|limits|float|stdalign|stdnoreturn
+FREESTANDING_HDRS := stdint|stddef|stdbool|stdarg|limits|float|stdalign|stdnoreturn|arm_neon
 ALLOWED_SYMS      := _plat_[a-z_0-9]*|_memcpy|_memset|_memmove|_memcmp
 check-freestanding: $(ENGINE_OBJS)
 	@bad=$$(grep -nE '#[[:space:]]*include[[:space:]]*<' src/*.c src/*.h 2>/dev/null \

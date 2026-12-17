@@ -252,11 +252,6 @@ int set_up_run_state(uint32 input_size, const llama_2_model_t* model_details, ru
     return -1;
   }
 
-  void* cached_resid_stream_buf = plat_alloc_bytes(input_size * model_dim * sizeof(float32));
-  if (cached_resid_stream_buf == nullptr) {
-    return -1;
-  }
-
   void* q_proj_buf = plat_alloc_bytes( model_dim * sizeof(float32));
   if (q_proj_buf == nullptr) {
     return -1;
@@ -311,12 +306,6 @@ int set_up_run_state(uint32 input_size, const llama_2_model_t* model_details, ru
     .n_dims = 2,
     .dims = {input_size, model_dim},
     .values = resid_stream_buf,
-  };
-
-  tensor_t cached_resid_stream = (tensor_t) {
-    .n_dims = 2,
-    .dims = {input_size, model_dim},
-    .values = cached_resid_stream_buf,
   };
 
   tensor_t q_proj = (tensor_t) {
@@ -380,7 +369,6 @@ int set_up_run_state(uint32 input_size, const llama_2_model_t* model_details, ru
   };
 
   run_state->residual_stream = resid_stream;
-  run_state->cached_residual_stream = cached_resid_stream;
   run_state->scratch = scratch;
 
   run_state->q_proj = q_proj;

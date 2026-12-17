@@ -11,7 +11,6 @@
 
 typedef struct run_state {
   tensor_t residual_stream;
-  tensor_t cached_residual_stream;
   tensor_t scratch;
 
   tensor_t q_proj;

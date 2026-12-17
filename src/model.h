@@ -3,7 +3,7 @@
 
 #include "types.h"
 
-#define MAX_TENSOR_DIMS 3
+#define MAX_TENSOR_DIMS 4
 
 // TODO: make tensor struct opaque and put rules for keeping things in
 // 

@@ -29,10 +29,21 @@ int llama_infer_from_text(char* input, const llama_2_model_t* model_details, tok
 
   uint32* tok_buffer = (uint32*) run_state.tokens.values;
 
+  // fill in embeddings
+  for (uint32 i = 0; i < (uint32) init_num_tokens; i++) {
+    embed(i, &run_state, model_details);
+  }
+
+  // prefill
+  for (uint32 block_idx = 0; block_idx < model_details->model_config.generic_model_config.num_layers; block_idx++) {
+    for (uint32 tok_idx = 0; tok_idx < (uint32) init_num_tokens - 1; tok_idx++) {
+      per_tok_block_forward_pass(tok_idx, block_idx, model_details, &run_state);
+    }
+  }
+  
   uint32 len = init_num_tokens;
   while (len < (uint32) init_num_tokens + MAX_OUTPUT_LEN_TOKENS) {
-    tensor_t logits = llama_infer_from_tokens(tok_buffer, len, 
-      model_details, &run_state);
+    tensor_t logits = llama_generate_next_token(len - 1, model_details, &run_state);
 
     uint32 best_tok_id = argmax(logits.values, tokenizer.num_entries);
     if (best_tok_id == BOS_TOKEN) break;
@@ -40,6 +51,7 @@ int llama_infer_from_text(char* input, const llama_2_model_t* model_details, tok
     decode(&best_tok_id, 1, tokenizer);
 
     tok_buffer[len] = best_tok_id;
+    embed(len, &run_state, model_details);
 
     len++;
   }
@@ -47,27 +59,25 @@ int llama_infer_from_text(char* input, const llama_2_model_t* model_details, tok
   return 0;
 }
 
-tensor_t llama_infer_from_tokens(uint32* input, uint32 input_sz, 
-  const llama_2_model_t* model_details, run_state_t* run_state) {
+void embed(uint32 index, run_state_t* run_state, const llama_2_model_t* model_details) {
+  tensor_t embedding_table_entry = view_layer(model_details->token_embedding_table, 
+    ((uint32*) run_state->tokens.values)[index]);
+  tensor_t resid_stream_entry = view_layer(run_state->residual_stream, index);
+  memcpy(
+    resid_stream_entry.values, 
+    embedding_table_entry.values, 
+    model_details->model_config.generic_model_config.dim * sizeof(float32));
+}
 
-  // fill in embeddings
-  for (uint32 i = 0; i < input_sz; i++) {
-    tensor_t embedding_table_entry = view_layer(model_details->token_embedding_table, input[i]);
-    tensor_t resid_stream_entry = view_layer(run_state->residual_stream, i);
-    memcpy(
-      resid_stream_entry.values, 
-      embedding_table_entry.values, 
-      model_details->model_config.generic_model_config.dim * sizeof(float32));
-  }
-
+tensor_t llama_generate_next_token(uint32 token_idx, const llama_2_model_t* model_details, run_state_t* run_state) {
   for (uint32 i = 0; i < model_details->model_config.generic_model_config.num_layers; i++) {
-    block_forward_pass(i, model_details, run_state, input_sz);
+    per_tok_block_forward_pass(token_idx, i, model_details, run_state);
   }
 
   tensor_t final_norm = rms_norm(
-    view_layer(run_state->residual_stream, input_sz - 1),
+    view_layer(run_state->residual_stream, token_idx),
     model_details->last_rmsnorm_gain,
-    view_layer(run_state->residual_stream, input_sz - 1).values);
+    view_layer(run_state->residual_stream, token_idx).values);
 
   tensor_t logits = matrix_vector_product(
     model_details->token_embedding_table,
@@ -75,12 +85,6 @@ tensor_t llama_infer_from_tokens(uint32* input, uint32 input_sz,
     run_state->logits.values);
 
   return logits;
-}
-
-void block_forward_pass(uint32 block_idx, const llama_2_model_t* model_details, run_state_t* run_state, uint32 input_size) {
-  for (uint32 i = 0; i < input_size; i++) {
-    per_tok_block_forward_pass(i, block_idx, model_details, run_state);
-  }
 }
 
 void per_tok_block_forward_pass(uint32 token_idx, uint32 block_idx, const llama_2_model_t* model_details, run_state_t* run_state) {
@@ -94,23 +98,23 @@ void per_tok_block_forward_pass(uint32 token_idx, uint32 block_idx, const llama_
   tensor_t tok_q_proj = matrix_vector_product(
     view_layer(model_details->attn_weights.query_weights, block_idx), 
     attn_norm, 
-    view_layer(run_state->q_proj, token_idx).values);
+    run_state->q_proj.values);
 
   tensor_t tok_k_proj = matrix_vector_product(
     view_layer(model_details->attn_weights.key_weights, block_idx), 
     attn_norm, 
-    view_layer(run_state->k_proj, token_idx).values);
+    view_layer(view_layer(run_state->k_proj, token_idx), block_idx).values);
 
   tensor_t tok_v_proj = matrix_vector_product(
     view_layer(model_details->attn_weights.value_weights, block_idx), 
     attn_norm, 
-    view_layer(run_state->v_proj, token_idx).values);
+    view_layer(view_layer(run_state->v_proj, token_idx), block_idx).values);
   (void) tok_v_proj;
   
   rope_rotate(tok_q_proj, token_idx, model_details->rope_cos_table, model_details->rope_sin_table);
   rope_rotate(tok_k_proj, token_idx, model_details->rope_cos_table, model_details->rope_sin_table);
 
-  tensor_t attn = attention(token_idx, model_details, run_state);
+  tensor_t attn = attention(token_idx, block_idx, model_details, run_state);
 
   tensor_t attn_out = matrix_vector_product(
     view_layer(model_details->attn_weights.output_weights, block_idx), 
@@ -164,30 +168,35 @@ tensor_t gate(tensor_t up_1, tensor_t up_2, float32* data_buf) {
   };
 }
 
-tensor_t attention(uint32 token_idx, const llama_2_model_t* model_details, run_state_t* run_state) {
+tensor_t attention(uint32 token_idx, uint32 block_idx, const llama_2_model_t* model_details, run_state_t* run_state) {
   uint32 num_heads = model_details->model_config.generic_model_config.num_attn_heads;
 
   for (uint32 i = 0; i < num_heads; i++) {
-    attention_head(i, token_idx, model_details, run_state);
+    attention_head(i, token_idx, block_idx, model_details, run_state);
   }
 
   return run_state->attn;
 }
 
-void attention_head(uint32 head_idx, uint32 token_idx, const llama_2_model_t* model_details, run_state_t* run_state) {
+void attention_head(uint32 head_idx, uint32 token_idx, uint32 block_idx, 
+  const llama_2_model_t* model_details, run_state_t* run_state) {
   uint32 num_heads = model_details->model_config.generic_model_config.num_attn_heads;
   uint32 model_dim = model_details->model_config.generic_model_config.dim;
 
   uint32 head_i_region_len = model_dim / num_heads;
   float32 sqrt_head_region_len = sqrt(head_i_region_len);
 
-  tensor_t q_tok = view_layer(run_state->q_proj, token_idx);
   float32* attn_scores_buf = run_state->attn_scores.values;
 
-  tensor_t q_head = view_layer(q_tok, head_idx);
+  tensor_t q_head = view_layer(run_state->q_proj, head_idx);
 
   for (uint32 i = 0; i <= token_idx; i++) {
-    tensor_t k_head = view_layer(view_layer(run_state->k_proj, i), head_idx);
+    tensor_t k_head = view_layer(
+      view_layer(
+        view_layer(run_state->k_proj, i), 
+        block_idx), 
+      head_idx);
+
     attn_scores_buf[i] = dot_product(q_head, k_head) / sqrt_head_region_len;
   }
 
@@ -201,7 +210,11 @@ void attention_head(uint32 head_idx, uint32 token_idx, const llama_2_model_t* mo
   for (uint32 i = 0; i < head_i_region_len; i++) {
     float32 sum = 0;
     for (uint32 j = 0; j <= token_idx; j++) {
-      sum += attn_weights.values[j] * view_layer(view_layer(run_state->v_proj, j), head_idx).values[i];
+      sum += attn_weights.values[j] * view_layer(
+        view_layer(
+          view_layer(run_state->v_proj, j), 
+          block_idx), 
+        head_idx).values[i];
     }
 
     run_state->attn.values[head_idx * head_i_region_len + i] = sum;
@@ -232,6 +245,7 @@ int set_up_run_state(uint32 input_size, const llama_2_model_t* model_details, ru
   uint32 hidden_dim = model_details->model_config.generic_model_config.hidden_dim;
   uint32 num_attn_heads = model_details->model_config.generic_model_config.num_attn_heads;
   uint32 vocab_size = model_details->model_config.generic_model_config.vocab_size;
+  uint32 num_layers = model_details->model_config.generic_model_config.num_layers;
 
   void* resid_stream_buf = plat_alloc_bytes(input_size * model_dim * sizeof(float32));
   if (resid_stream_buf == nullptr) {
@@ -243,17 +257,17 @@ int set_up_run_state(uint32 input_size, const llama_2_model_t* model_details, ru
     return -1;
   }
 
-  void* q_proj_buf = plat_alloc_bytes(input_size * model_dim * sizeof(float32));
+  void* q_proj_buf = plat_alloc_bytes( model_dim * sizeof(float32));
   if (q_proj_buf == nullptr) {
     return -1;
   }
 
-  void* k_proj_buf = plat_alloc_bytes(input_size * model_dim * sizeof(float32));
+  void* k_proj_buf = plat_alloc_bytes(MAX_TOTAL_TOKENS * num_layers * model_dim * sizeof(float32));
   if (k_proj_buf == nullptr) {
     return -1;
   }
 
-  void* v_proj_buf = plat_alloc_bytes(input_size * model_dim * sizeof(float32));
+  void* v_proj_buf = plat_alloc_bytes(MAX_TOTAL_TOKENS * num_layers * model_dim * sizeof(float32));
   if (v_proj_buf == nullptr) {
     return -1;
   }
@@ -306,20 +320,20 @@ int set_up_run_state(uint32 input_size, const llama_2_model_t* model_details, ru
   };
 
   tensor_t q_proj = (tensor_t) {
-    .n_dims = 3,
-    .dims = {input_size, num_attn_heads, model_dim / num_attn_heads},
+    .n_dims = 2,
+    .dims = {num_attn_heads, model_dim / num_attn_heads},
     .values = q_proj_buf,
   };
 
   tensor_t k_proj = (tensor_t) {
-    .n_dims = 3,
-    .dims = {input_size, num_attn_heads, model_dim / num_attn_heads},
+    .n_dims = 4,
+    .dims = {MAX_TOTAL_TOKENS, num_layers, num_attn_heads, model_dim / num_attn_heads},
     .values = k_proj_buf,
   };
 
   tensor_t v_proj = (tensor_t) {
-    .n_dims = 3,
-    .dims = {input_size, num_attn_heads, model_dim / num_attn_heads},
+    .n_dims = 4,
+    .dims = {MAX_TOTAL_TOKENS, num_layers, num_attn_heads, model_dim / num_attn_heads},
     .values = v_proj_buf,
   };
 

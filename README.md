@@ -1,7 +1,7 @@
 # Inference engine for the Raspberry Pi 3B+
 
 A transformer inference engine in freestanding C.
-It runs `stories15M` (Llama 2 architecture, 15 million parameters) on a Raspberry Pi 3B+, on a custom operating system that has no C library.
+It runs `stories15M` (Llama 2 architecture, 15 million parameters) on a Raspberry Pi 3B+, on [Sundial OS](https://github.com/akshayirudayaraj/sundial-os): my own operating system.
 
     $ ./build/run "Once upon a time"
     Once upon a time, there was a little girl named Lily. She loved to play outside in the sunshine. ...
@@ -18,6 +18,18 @@ It runs `stories15M` (Llama 2 architecture, 15 million parameters) on a Raspberr
 - its own `exp`, and `sqrt` as one CPU instruction
 
 The engine uses no libc, no libm, and no `malloc`. It gets all platform services from the eight functions in `platform/platform.h`.
+
+## Sundial OS
+
+The engine does not run on Linux on the Pi. It runs as a user program on Sundial OS, and the two were made to work together.
+The engine needs these services from the operating system:
+
+- **Weights with no file system.** The firmware puts one image of the weights and the tokenizer in memory at boot. A system call maps the image into the program as read-only pages.
+- **Floating point and NEON in user programs.** The kernel saves and restores all the vector registers for each thread.
+- **Threads.** The threaded matrix-vector product uses the thread interface of the operating system: create and join.
+- **A heap, a timer, and a console.** The engine gets memory one time at the start, reads the time for the measurements, and writes the story to the serial console.
+
+All these services are behind `platform/platform.h`. The implementation for Sundial OS is `platform/sundial.c`, and it is about 100 lines.
 
 ## Results
 
@@ -56,14 +68,14 @@ The tests compare the engine with the PyTorch model of llama2.c.
 ## Code structure
 
     src/              the engine (freestanding)
-    platform/         platform.h, and its implementations for macOS and for the custom OS
+    platform/         platform.h, and its implementations for macOS and for Sundial OS
     host/main.c       the macOS program
     test/             one test program for each engine file
     tools/            the script that writes the reference files
     third_party/      the PyTorch model of llama2.c (MIT license)
 
 To move the engine to a new platform, write the eight functions of `platform/platform.h`.
-`platform/sundial.c` is an example. It needs the headers of the custom OS, which are not in this repository.
+`platform/sundial.c` is an example. It needs the headers of [Sundial OS](https://github.com/akshayirudayaraj/sundial-os), which are not in this repository.
 
 ## Limits
 

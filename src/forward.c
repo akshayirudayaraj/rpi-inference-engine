@@ -7,6 +7,12 @@
 #include "types.h"
 #include "utils.h"
 
+static void rope_rotate(tensor_t proj, uint32 token_idx, tensor_t rope_cos_tbl, tensor_t rope_sin_tbl);
+static tensor_t attention(uint32 token_idx, uint32 block_idx, const llama_2_model_t* model_details, run_state_t* run_state);
+static void attention_head(uint32 head_idx, uint32 token_idx, uint32 block_idx, 
+  const llama_2_model_t* model_details, run_state_t* run_state);
+static tensor_t gate(tensor_t up_1, tensor_t up_2, float32* data_buf);
+
 int llama_infer_from_text(char* input, const llama_2_model_t* model_details, tokenizer_t tokenizer) {
   uint32 input_sz = 0;
   char* ptr = input;
@@ -156,7 +162,7 @@ void per_tok_block_forward_pass(uint32 token_idx, uint32 block_idx, const llama_
   (void) out;
 }
 
-tensor_t gate(tensor_t up_1, tensor_t up_2, float32* data_buf) {
+static tensor_t gate(tensor_t up_1, tensor_t up_2, float32* data_buf) {
   for (uint32 i = 0; i < up_1.dims[0]; i++) {
     data_buf[i] = silu(up_1.values[i]) * up_2.values[i]; 
   }
@@ -168,7 +174,7 @@ tensor_t gate(tensor_t up_1, tensor_t up_2, float32* data_buf) {
   };
 }
 
-tensor_t attention(uint32 token_idx, uint32 block_idx, const llama_2_model_t* model_details, run_state_t* run_state) {
+static tensor_t attention(uint32 token_idx, uint32 block_idx, const llama_2_model_t* model_details, run_state_t* run_state) {
   uint32 num_heads = model_details->model_config.generic_model_config.num_attn_heads;
 
   for (uint32 i = 0; i < num_heads; i++) {
@@ -178,7 +184,7 @@ tensor_t attention(uint32 token_idx, uint32 block_idx, const llama_2_model_t* mo
   return run_state->attn;
 }
 
-void attention_head(uint32 head_idx, uint32 token_idx, uint32 block_idx, 
+static void attention_head(uint32 head_idx, uint32 token_idx, uint32 block_idx, 
   const llama_2_model_t* model_details, run_state_t* run_state) {
   uint32 num_heads = model_details->model_config.generic_model_config.num_attn_heads;
   uint32 model_dim = model_details->model_config.generic_model_config.dim;
@@ -221,7 +227,7 @@ void attention_head(uint32 head_idx, uint32 token_idx, uint32 block_idx,
   }
 }
 
-void rope_rotate(tensor_t proj, uint32 token_idx, tensor_t rope_cos_tbl, tensor_t rope_sin_tbl) {
+static void rope_rotate(tensor_t proj, uint32 token_idx, tensor_t rope_cos_tbl, tensor_t rope_sin_tbl) {
   for (uint32 i = 0; i < proj.dims[0]; i += 2) {
     float32 a = proj.values[i];
     float32 b = proj.values[i + 1];
